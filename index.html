@@ -1,0 +1,681 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PPG EMEA — Financial Performance Dashboard</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.0/chart.umd.min.js"></script>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: #E6E6E6;
+    font-family: 'Segoe UI', Arial, sans-serif;
+    font-size: 12px;
+    color: #252525;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ── TOP BAR ── */
+  .topbar {
+    background: #fff;
+    border-bottom: 1px solid #CCC;
+    padding: 0 14px;
+    height: 40px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .topbar-title { font-size: 13px; font-weight: 600; color: #1A1A1A; }
+  .topbar-title span { color: #C8A96E; }
+  .topbar-right { display:flex; align-items:center; gap:14px; font-size:11px; color:#888; }
+  .live-dot-wrap { display:flex; align-items:center; gap:5px; color:#2E7D52; font-size:10.5px; font-weight:500; }
+  .live-dot { width:6px; height:6px; border-radius:50%; background:#2E7D52; animation:blink 2s infinite; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.2} }
+  .built-by { font-size:10.5px; color:#C8A96E; font-weight:500; }
+
+  /* ── LAYOUT ── */
+  .layout {
+    display: flex;
+    flex: 1;
+    overflow: hidden;
+  }
+
+  /* ── FILTER SIDEBAR ── exact match to PBI screenshot */
+  .sidebar {
+    width: 150px;
+    background: #F5F5F5;
+    border-right: 1px solid #D0D0D0;
+    flex-shrink: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .filter-block {
+    border-bottom: 1px solid #DCDCDC;
+    padding: 8px 10px;
+  }
+
+  .filter-heading {
+    font-size: 11.5px;
+    font-weight: 700;
+    color: #1A1A1A;
+    margin-bottom: 5px;
+  }
+
+  .search-box {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    border: 1px solid #CCC;
+    background: #fff;
+    padding: 3px 6px;
+    border-radius: 1px;
+    color: #AAA;
+    font-size: 10.5px;
+    margin-bottom: 5px;
+  }
+
+  .cb-row {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    padding: 2px 0;
+    font-size: 11px;
+    color: #333;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .cb-row input { width:11px; height:11px; accent-color:#2469C5; cursor:pointer; flex-shrink:0; }
+  .cb-row.all { font-weight:700; }
+
+  /* ── MAIN GRID ── */
+  .main {
+    flex: 1;
+    padding: 8px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr 1fr;
+    grid-template-rows: 90px 1fr 1fr;
+    gap: 7px;
+    overflow: hidden;
+  }
+
+  /* ── WHITE PANEL ── */
+  .panel {
+    background: #fff;
+    border: 1px solid #D2D2D2;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .panel-title {
+    font-size: 12px;
+    font-weight: 700;
+    color: #1A1A1A;
+    padding: 7px 10px 4px;
+    flex-shrink: 0;
+  }
+
+  /* ── KPI CARDS ── row 1, all 4 cols */
+  .kpi-row {
+    grid-column: 1 / 5;
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 7px;
+  }
+
+  .kpi {
+    background: #fff;
+    border: 1px solid #D2D2D2;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 6px 12px;
+    position: relative;
+  }
+
+  .kpi-number {
+    font-size: 40px;
+    font-weight: 700;
+    color: #1A1A1A;
+    line-height: 1;
+    letter-spacing: -1.5px;
+  }
+
+  .kpi-sub {
+    font-size: 11px;
+    color: #777;
+    margin-top: 4px;
+    font-weight: 400;
+  }
+
+  .kpi-badge {
+    position: absolute;
+    top: 6px; right: 8px;
+    font-size: 9.5px;
+    font-weight: 600;
+    padding: 1px 5px;
+    border-radius: 2px;
+  }
+  .kpi-badge.up   { background:#E8F5EE; color:#2E7D52; }
+  .kpi-badge.down { background:#FDEDEC; color:#C0392B; }
+  .kpi-badge.flat { background:#FEF9EC; color:#9A6F00; }
+
+  /* ── ROW 2 ── */
+  /* Revenue by Month: col 1-2 */
+  .panel-line { grid-column: 1/3; grid-row: 2; }
+  /* Table: col 3-4 */
+  .panel-table { grid-column: 3/5; grid-row: 2; }
+
+  /* ── ROW 3 ── */
+  /* Internal/External donut: col 1 */
+  .panel-d1 { grid-column: 1; grid-row: 3; }
+  /* Business Verticals donut: col 2 */
+  .panel-d2 { grid-column: 2; grid-row: 3; }
+  /* Strategic Pillar donut: col 3 */
+  .panel-d3 { grid-column: 3; grid-row: 3; }
+  /* Service Line bar: col 4 */
+  .panel-bar { grid-column: 4; grid-row: 3; }
+
+  /* chart areas */
+  .chart-wrap {
+    flex: 1;
+    padding: 2px 8px 8px;
+    position: relative;
+    min-height: 0;
+  }
+
+  .chart-wrap canvas { width:100% !important; height:100% !important; }
+
+  /* ── TABLE ── */
+  .tbl-wrap {
+    flex: 1;
+    overflow-y: auto;
+    min-height: 0;
+  }
+
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 11px;
+  }
+
+  thead th {
+    background: #F5F5F5;
+    border-bottom: 1px solid #D0D0D0;
+    padding: 5px 8px;
+    font-weight: 600;
+    color: #333;
+    text-align: left;
+    white-space: nowrap;
+    position: sticky;
+    top: 0;
+  }
+
+  thead th.r { text-align: right; }
+
+  tbody td {
+    padding: 4px 8px;
+    border-bottom: 1px solid #F0F0F0;
+    color: #222;
+    white-space: nowrap;
+  }
+
+  tbody td.r { text-align: right; font-variant-numeric: tabular-nums; }
+
+  tbody tr:hover td { background: #F7F7F7; }
+
+  tfoot td {
+    padding: 5px 8px;
+    font-weight: 700;
+    border-top: 1px solid #C8C8C8;
+    background: #F5F5F5;
+    font-size: 11px;
+  }
+
+  tfoot td.r { text-align: right; }
+
+  /* ── DONUT PANEL ── */
+  .donut-inner {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    padding: 4px 10px 10px;
+    min-height: 0;
+  }
+
+  .donut-canvas { flex-shrink: 0; }
+
+  .donut-legend {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    font-size: 10.5px;
+  }
+
+  .dl-item { display:flex; align-items:center; gap:5px; color:#444; }
+  .dl-dot { width:9px; height:9px; border-radius:50%; flex-shrink:0; }
+
+  /* ── HORIZONTAL BAR PANEL ── */
+  .hbar-inner {
+    flex: 1;
+    padding: 4px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    justify-content: space-around;
+    min-height: 0;
+  }
+
+  .hbar-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .hbar-label {
+    font-size: 10.5px;
+    color: #555;
+    width: 80px;
+    text-align: right;
+    flex-shrink: 0;
+  }
+
+  .hbar-track {
+    flex: 1;
+    height: 20px;
+    background: #EFEFEF;
+    position: relative;
+  }
+
+  .hbar-fill {
+    height: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    padding-right: 6px;
+  }
+
+  .hbar-val {
+    font-size: 10px;
+    font-weight: 700;
+    color: #fff;
+    text-shadow: 0 0 3px rgba(0,0,0,0.3);
+  }
+
+  /* x-axis ticks for hbar */
+  .hbar-xaxis {
+    display: flex;
+    justify-content: space-between;
+    margin-left: 88px;
+    font-size: 9.5px;
+    color: #999;
+    padding-top: 3px;
+  }
+</style>
+</head>
+<body>
+
+<!-- TOP BAR -->
+<div class="topbar">
+  <div class="topbar-title">PPG EMEA — <span>Financial Performance Dashboard</span></div>
+  <div class="topbar-right">
+    <span>Q1 FY2025 &nbsp;·&nbsp; Apr 2025</span>
+    <div class="live-dot-wrap"><div class="live-dot"></div>Live</div>
+    <span class="built-by">Built by CA Darshan Majithia</span>
+  </div>
+</div>
+
+<!-- LAYOUT -->
+<div class="layout">
+
+  <!-- SIDEBAR -->
+  <div class="sidebar">
+
+    <div class="filter-block">
+      <div class="filter-heading">Market</div>
+      <div class="search-box">🔍 Search</div>
+      <div class="cb-row all"><input type="checkbox" checked> Select all</div>
+      <div class="cb-row"><input type="checkbox" checked> UAE</div>
+      <div class="cb-row"><input type="checkbox" checked> KSA</div>
+      <div class="cb-row"><input type="checkbox"> UK</div>
+      <div class="cb-row"><input type="checkbox"> Europe</div>
+    </div>
+
+    <div class="filter-block">
+      <div class="filter-heading">Portfolio</div>
+      <div class="search-box">🔍 Search</div>
+      <div class="cb-row all"><input type="checkbox" checked> Select all</div>
+      <div class="cb-row"><input type="checkbox" checked> Lounge</div>
+      <div class="cb-row"><input type="checkbox" checked> Hotel</div>
+      <div class="cb-row"><input type="checkbox" checked> Concierge</div>
+      <div class="cb-row"><input type="checkbox" checked> Dining</div>
+      <div class="cb-row"><input type="checkbox" checked> Rewards</div>
+    </div>
+
+    <div class="filter-block">
+      <div class="filter-heading">Month</div>
+      <div class="search-box">🔍 Search</div>
+      <div class="cb-row all"><input type="checkbox" checked> Select all</div>
+      <div class="cb-row"><input type="checkbox" checked> January</div>
+      <div class="cb-row"><input type="checkbox" checked> February</div>
+      <div class="cb-row"><input type="checkbox" checked> March</div>
+      <div class="cb-row"><input type="checkbox" checked> April</div>
+      <div class="cb-row"><input type="checkbox" checked> May</div>
+      <div class="cb-row"><input type="checkbox" checked> June</div>
+      <div class="cb-row"><input type="checkbox" checked> July</div>
+      <div class="cb-row"><input type="checkbox" checked> August</div>
+      <div class="cb-row"><input type="checkbox" checked> September</div>
+    </div>
+
+  </div>
+
+  <!-- MAIN GRID -->
+  <div class="main">
+
+    <!-- KPI ROW -->
+    <div class="kpi-row">
+      <div class="kpi">
+        <div class="kpi-badge up">▲ 9.3% vs Bgt</div>
+        <div class="kpi-number">48K</div>
+        <div class="kpi-sub">Total Revenue</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-badge flat">= In line</div>
+        <div class="kpi-number">33K</div>
+        <div class="kpi-sub">Total COGS</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-badge up">▲ 6.8% vs PY</div>
+        <div class="kpi-number">15,100</div>
+        <div class="kpi-sub">Total GM</div>
+      </div>
+      <div class="kpi">
+        <div class="kpi-badge up">▲ 2.1pp vs PY</div>
+        <div class="kpi-number">31%</div>
+        <div class="kpi-sub">GM%</div>
+      </div>
+    </div>
+
+    <!-- LINE CHART -->
+    <div class="panel panel-line">
+      <div class="panel-title">Revenue by Month</div>
+      <div class="chart-wrap">
+        <canvas id="lineChart"></canvas>
+      </div>
+    </div>
+
+    <!-- TABLE -->
+    <div class="panel panel-table">
+      <div class="panel-title">Location / Project Performance</div>
+      <div class="tbl-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Location / Project</th>
+              <th>Market</th>
+              <th class="r">Revenue</th>
+              <th class="r">COGS</th>
+              <th class="r">GM%</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr><td>DXB T1 — Plaza Lounge</td><td>UAE</td><td class="r">8,431</td><td class="r">5,642</td><td class="r" style="color:#2E7D52">33.1%</td></tr>
+            <tr><td>DXB T3 — Premier Lounge</td><td>UAE</td><td class="r">6,218</td><td class="r">4,109</td><td class="r" style="color:#2E7D52">33.9%</td></tr>
+            <tr><td>RUH — Riyadh Lounge</td><td>KSA</td><td class="r">5,874</td><td class="r">4,214</td><td class="r" style="color:#9A6F00">28.2%</td></tr>
+            <tr><td>JED — Jeddah Concierge</td><td>KSA</td><td class="r">4,102</td><td class="r">3,016</td><td class="r" style="color:#9A6F00">26.5%</td></tr>
+            <tr><td>LHR — Heathrow Hotel</td><td>UK</td><td class="r">3,980</td><td class="r">2,671</td><td class="r" style="color:#2E7D52">32.9%</td></tr>
+            <tr><td>DXB — Airport Dining</td><td>UAE</td><td class="r">3,142</td><td class="r">2,490</td><td class="r" style="color:#C0392B">20.7%</td></tr>
+            <tr><td>AUH — Abu Dhabi Lounge</td><td>UAE</td><td class="r">2,890</td><td class="r">1,920</td><td class="r" style="color:#2E7D52">33.6%</td></tr>
+            <tr><td>CDG — Paris Concierge</td><td>Europe</td><td class="r">2,540</td><td class="r">1,940</td><td class="r" style="color:#C0392B">23.6%</td></tr>
+            <tr><td>KWI — Kuwait Hotel</td><td>KSA</td><td class="r">2,190</td><td class="r">1,610</td><td class="r" style="color:#9A6F00">26.5%</td></tr>
+            <tr><td>Rewards Program EMEA</td><td>All</td><td class="r">1,840</td><td class="r">1,290</td><td class="r" style="color:#2E7D52">29.9%</td></tr>
+          </tbody>
+          <tfoot>
+            <tr>
+              <td colspan="2"><b>Total</b></td>
+              <td class="r">41,207</td>
+              <td class="r">28,902</td>
+              <td class="r">29.8%</td>
+            </tr>
+          </tfoot>
+        </table>
+      </div>
+    </div>
+
+    <!-- DONUT 1: Internal / External -->
+    <div class="panel panel-d1">
+      <div class="panel-title">Revenue by Internal / External</div>
+      <div class="donut-inner">
+        <div class="donut-canvas">
+          <canvas id="donut1" width="110" height="110"></canvas>
+        </div>
+        <div class="donut-legend">
+          <div class="dl-item"><div class="dl-dot" style="background:#2469C5"></div>Internal</div>
+          <div class="dl-item"><div class="dl-dot" style="background:#E07B39"></div>External</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DONUT 2: Business Verticals -->
+    <div class="panel panel-d2">
+      <div class="panel-title">Revenue by Business Verticals</div>
+      <div class="donut-inner">
+        <div class="donut-canvas">
+          <canvas id="donut2" width="110" height="110"></canvas>
+        </div>
+        <div class="donut-legend">
+          <div class="dl-item"><div class="dl-dot" style="background:#2469C5"></div>Lounge Ops</div>
+          <div class="dl-item"><div class="dl-dot" style="background:#1A9E6E"></div>Hospitality</div>
+          <div class="dl-item"><div class="dl-dot" style="background:#E07B39"></div>Concierge</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- DONUT 3: Strategic Pillar -->
+    <div class="panel panel-d3">
+      <div class="panel-title">Revenue by Strategic Pillar</div>
+      <div class="donut-inner">
+        <div class="donut-canvas">
+          <canvas id="donut3" width="110" height="110"></canvas>
+        </div>
+        <div class="donut-legend">
+          <div class="dl-item"><div class="dl-dot" style="background:#2469C5"></div>Core Growth</div>
+          <div class="dl-item"><div class="dl-dot" style="background:#1A3A6E"></div>Diversification</div>
+          <div class="dl-item"><div class="dl-dot" style="background:#8A3AC5"></div>Innovation</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HORIZONTAL BAR: Service Line -->
+    <div class="panel panel-bar">
+      <div class="panel-title">Revenue by Product / Service Line</div>
+      <div class="hbar-inner">
+        <div class="hbar-row">
+          <div class="hbar-label">Lounge</div>
+          <div class="hbar-track">
+            <div class="hbar-fill" style="width:100%;background:#2469C5">
+              <span class="hbar-val">21.2K</span>
+            </div>
+          </div>
+        </div>
+        <div class="hbar-row">
+          <div class="hbar-label">Hotel</div>
+          <div class="hbar-track">
+            <div class="hbar-fill" style="width:59%;background:#E07B39">
+              <span class="hbar-val">9.2K</span>
+            </div>
+          </div>
+        </div>
+        <div class="hbar-row">
+          <div class="hbar-label">Concierge</div>
+          <div class="hbar-track">
+            <div class="hbar-fill" style="width:55%;background:#E05B8A">
+              <span class="hbar-val">8.6K</span>
+            </div>
+          </div>
+        </div>
+        <div class="hbar-row">
+          <div class="hbar-label">Dining</div>
+          <div class="hbar-track">
+            <div class="hbar-fill" style="width:39%;background:#C8A93E">
+              <span class="hbar-val">6.1K</span>
+            </div>
+          </div>
+        </div>
+        <div class="hbar-row">
+          <div class="hbar-label">Rewards</div>
+          <div class="hbar-track">
+            <div class="hbar-fill" style="width:20%;background:#4AAE6A">
+              <span class="hbar-val">3.1K</span>
+            </div>
+          </div>
+        </div>
+        <div class="hbar-xaxis">
+          <span>0K</span><span>5K</span><span>10K</span><span>15K</span><span>20K</span>
+        </div>
+      </div>
+    </div>
+
+  </div><!-- /main -->
+</div><!-- /layout -->
+
+<script>
+const BLUE   = '#2469C5';
+const ORANGE = '#E07B39';
+const GREEN  = '#1A9E6E';
+const NAVY   = '#1A3A6E';
+const PURPLE = '#8A3AC5';
+const GOLD   = '#C8A93E';
+const gridC  = 'rgba(0,0,0,0.06)';
+const tickC  = '#999';
+
+const tooltipDefaults = {
+  backgroundColor: '#fff',
+  borderColor: '#CCC',
+  borderWidth: 1,
+  titleColor: '#333',
+  bodyColor: '#333',
+  padding: 8,
+  boxShadow: '0 2px 6px rgba(0,0,0,0.1)'
+};
+
+// ── LINE CHART ──
+new Chart(document.getElementById('lineChart'), {
+  type: 'line',
+  data: {
+    labels: ['January','February','March','April','May','June','July','August','September'],
+    datasets: [{
+      label: 'Revenue',
+      data: [3.0, 2.3, 1.2, 2.1, 3.1, 0.2, 0.4, 0.5, 0.9],
+      borderColor: BLUE,
+      backgroundColor: 'rgba(36,105,197,0.12)',
+      borderWidth: 2,
+      pointRadius: 3,
+      pointBackgroundColor: BLUE,
+      tension: 0.1,
+      fill: true
+    }]
+  },
+  options: {
+    responsive: true,
+    maintainAspectRatio: false,
+    plugins: { legend:{display:false}, tooltip: tooltipDefaults },
+    scales: {
+      x: {
+        grid: { color: gridC },
+        ticks: { color: tickC, font:{size:10}, maxRotation:45, minRotation:45 },
+        border: { color:'#D0D0D0' }
+      },
+      y: {
+        grid: { color: gridC },
+        ticks: { color: tickC, font:{size:10}, callback: v => v+'K' },
+        border: { color:'#D0D0D0' },
+        min: 0, max: 4,
+        stepSize: 1
+      }
+    }
+  }
+});
+
+// ── DONUT 1: Internal / External ──
+new Chart(document.getElementById('donut1'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Internal','External'],
+    datasets: [{
+      data: [82, 18],
+      backgroundColor: [BLUE, ORANGE],
+      borderColor: '#fff',
+      borderWidth: 2,
+      hoverOffset: 4
+    }]
+  },
+  options: {
+    responsive: false,
+    cutout: '65%',
+    plugins: {
+      legend: { display:false },
+      tooltip: { ...tooltipDefaults, callbacks:{ label: ctx=>`${ctx.label}: ${ctx.parsed}%` } }
+    }
+  }
+});
+
+// ── DONUT 2: Business Verticals ──
+new Chart(document.getElementById('donut2'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Lounge Ops','Hospitality','Concierge'],
+    datasets: [{
+      data: [68, 18, 13],
+      backgroundColor: [BLUE, GREEN, ORANGE],
+      borderColor: '#fff',
+      borderWidth: 2,
+      hoverOffset: 4
+    }]
+  },
+  options: {
+    responsive: false,
+    cutout: '65%',
+    plugins: {
+      legend: { display:false },
+      tooltip: { ...tooltipDefaults, callbacks:{ label: ctx=>`${ctx.label}: ${ctx.parsed}%` } }
+    }
+  }
+});
+
+// ── DONUT 3: Strategic Pillar ──
+new Chart(document.getElementById('donut3'), {
+  type: 'doughnut',
+  data: {
+    labels: ['Core Growth','Diversification','Innovation'],
+    datasets: [{
+      data: [68, 18, 14],
+      backgroundColor: [BLUE, NAVY, PURPLE],
+      borderColor: '#fff',
+      borderWidth: 2,
+      hoverOffset: 4
+    }]
+  },
+  options: {
+    responsive: false,
+    cutout: '65%',
+    plugins: {
+      legend: { display:false },
+      tooltip: { ...tooltipDefaults, callbacks:{ label: ctx=>`${ctx.label}: ${ctx.parsed}%` } }
+    }
+  }
+});
+</script>
+</body>
+</html>
